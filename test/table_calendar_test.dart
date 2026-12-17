@@ -1460,5 +1460,31 @@ void main() {
         expect(oobEndCellContent.isWithinRange, false);
       },
     );
+    testWidgets(
+      'does not throw when header visibility is toggled',
+      (tester) async {
+        Widget calendar({required bool headerVisible}) {
+          return setupTestWidget(
+            TableCalendar(
+              focusedDay: initialFocusedDay,
+              firstDay: firstDay,
+              lastDay: lastDay,
+              currentDay: today,
+              headerVisible: headerVisible,
+            ),
+          );
+        }
+
+        await tester.pumpWidget(calendar(headerVisible: true));
+        // Rebuilding with a different header visibility must keep the
+        // calendar (and its page controller) working. See #941: the
+        // controller is assigned from the child's initState, so it must
+        // not be late final in case the child is ever recreated.
+        await tester.pumpWidget(calendar(headerVisible: false));
+        await tester.pumpWidget(calendar(headerVisible: true));
+
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
