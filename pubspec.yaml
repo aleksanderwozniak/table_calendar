@@ -4,11 +4,14 @@ version: 3.3.0
 homepage: https://github.com/aleksanderwozniak/table_calendar
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^1.0.0
+  cupertino_ui: ^1.0.0
 
   intl: ">=0.20.3 <0.21.0"
   simple_gesture_detector: ^0.2.0
