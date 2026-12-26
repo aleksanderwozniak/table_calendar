@@ -297,6 +297,35 @@ void main() {
     );
 
     testWidgets(
+      'CalendarHeader matching the visible day cells when firstDay is changed',
+      (tester) async {
+        Widget createWithFirstDay(DateTime firstDay) {
+          return setupTestWidget(
+            TableCalendar(
+              focusedDay: initialFocusedDay,
+              firstDay: firstDay,
+              lastDay: lastDay,
+              currentDay: today,
+            ),
+          );
+        }
+
+        await tester.pumpWidget(createWithFirstDay(firstDay));
+        await tester.pumpWidget(createWithFirstDay(DateTime.utc(1985)));
+        await tester.pumpAndSettle();
+
+        expect(find.text('July 2021'), findsOneWidget);
+        expect(find.byKey(cellContentKey(initialFocusedDay)), findsOneWidget);
+
+        await tester.tap(find.widgetWithIcon(CustomIconButton, Icons.chevron_right));
+        await tester.pumpAndSettle();
+
+        expect(find.text('August 2021'), findsOneWidget);
+        expect(find.byKey(cellContentKey(DateTime.utc(2021, 8, 15))), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'CalendarHeader with updated month and year when TableCalendar is swiped left',
       (tester) async {
         DateTime? updatedFocusedDay;

@@ -1,7 +1,6 @@
 // Copyright 2019 Aleksander Woźniak
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_gesture_detector/simple_gesture_detector.dart';
@@ -248,6 +247,154 @@ void main() {
 
       expect(find.byKey(startOOBKey), findsNothing);
       expect(find.byKey(endOOBKey), findsNothing);
+    });
+  });
+
+  group('Correct page is kept and reported when:', () {
+    final focusedDay = DateTime.utc(2021, 7, 15);
+    late List<DateTime> reportedDays;
+
+    setUp(() => reportedDays = []);
+
+    Widget createCalendar({
+      required DateTime firstDay,
+      DateTime? lastDay,
+      DateTime? focusedDay,
+      CalendarFormat calendarFormat = CalendarFormat.month,
+    }) {
+      return setupTestWidget(
+        TableCalendarBase(
+          firstDay: firstDay,
+          lastDay: lastDay ?? DateTime.utc(2021, 12, 31),
+          focusedDay: focusedDay ?? DateTime.utc(2021, 7, 15),
+          calendarFormat: calendarFormat,
+          onPageChanged: reportedDays.add,
+          dayBuilder: (context, day, focusedDay) {
+            return Text('${day.day}', key: dateToKey(day));
+          },
+          rowHeight: 52,
+          dowVisible: false,
+        ),
+      );
+    }
+
+    testWidgets('in month format, firstDay is changed', (tester) async {
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021, 5, 15)));
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021)));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(dateToKey(focusedDay)), findsOneWidget);
+      expect(reportedDays, isEmpty);
+
+      await tester.timedDrag(find.byType(PageView), const Offset(-500, 0), const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(reportedDays, [DateTime.utc(2021, 8)]);
+    });
+
+    testWidgets('in two weeks format, firstDay is changed by one week', (tester) async {
+      await tester.pumpWidget(
+        createCalendar(firstDay: DateTime.utc(2021, 5, 16), calendarFormat: CalendarFormat.twoWeeks),
+      );
+      await tester.pumpWidget(
+        createCalendar(firstDay: DateTime.utc(2021, 5, 23), calendarFormat: CalendarFormat.twoWeeks),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(dateToKey(DateTime.utc(2021, 7, 4))), findsOneWidget);
+      expect(find.byKey(dateToKey(DateTime.utc(2021, 7, 17))), findsOneWidget);
+      expect(reportedDays, isEmpty);
+    });
+
+    testWidgets('firstDay is changed and the first swipe returns to the old last page', (tester) async {
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021, 7), lastDay: DateTime.utc(2021, 8, 31)));
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021, 5)));
+      await tester.pumpAndSettle();
+
+      // Move past the middle of the page at once, without any smaller update before it
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(PageView)));
+      await gesture.moveBy(const Offset(50, 0));
+      await gesture.moveBy(const Offset(500, 0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(reportedDays, [DateTime.utc(2021, 6)]);
+    });
+
+    testWidgets('firstDay and focusedDay are changed together', (tester) async {
+      final newFocusedDay = DateTime.utc(2021, 9, 10);
+
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021, 5)));
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021), focusedDay: newFocusedDay));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(dateToKey(newFocusedDay)), findsOneWidget);
+      expect(reportedDays, isEmpty);
+    });
+
+    testWidgets('firstDay is changed before the first layout', (tester) async {
+      final firstDay = ValueNotifier(DateTime.utc(2021, 7, 15));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          initialRoute: '/details',
+          routes: {
+            '/': (context) => ValueListenableBuilder(
+              valueListenable: firstDay,
+              builder: (context, value, child) => createCalendar(firstDay: value),
+            ),
+            '/details': (context) => const SizedBox(),
+          },
+        ),
+      );
+
+      firstDay.value = DateTime.utc(2021);
+      await tester.pump();
+
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(dateToKey(focusedDay)), findsOneWidget);
+      expect(reportedDays, isEmpty);
+    });
+
+    testWidgets('firstDay is changed within the same page during a swipe', (tester) async {
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021, 5)));
+
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(PageView)));
+      await gesture.moveBy(const Offset(-50, 0));
+      await gesture.moveBy(const Offset(-200, 0));
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021, 5, 2)));
+      await gesture.moveBy(const Offset(-300, 0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(reportedDays, [DateTime.utc(2021, 8)]);
+    });
+
+    testWidgets('firstDay is changed within the same page and focusedDay is animated', (tester) async {
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021, 5)));
+      await tester.pumpWidget(
+        createCalendar(firstDay: DateTime.utc(2021, 5, 2), focusedDay: DateTime.utc(2021, 8, 15)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Both pages are visible during the animation
+      expect(find.byType(Table), findsNWidgets(2));
+
+      await tester.pumpAndSettle();
+      expect(find.byKey(dateToKey(DateTime.utc(2021, 8, 15))), findsOneWidget);
+    });
+
+    testWidgets('calendarFormat is changed', (tester) async {
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021)));
+      await tester.pumpWidget(createCalendar(firstDay: DateTime.utc(2021), calendarFormat: CalendarFormat.week));
+      await tester.pumpAndSettle();
+
+      await tester.timedDrag(find.byType(PageView), const Offset(-500, 0), const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(reportedDays, [DateTime.utc(2021, 7, 22)]);
     });
   });
 

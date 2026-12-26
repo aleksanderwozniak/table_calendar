@@ -113,10 +113,15 @@ class _TableCalendarBaseState extends State<TableCalendarBase> {
   void didUpdateWidget(TableCalendarBase oldWidget) {
     super.didUpdateWidget(oldWidget);
 
+    // Page indexes are counted from the start of the first page, also in two weeks format.
+    final getPageStart = widget.calendarFormat == CalendarFormat.month ? _firstDayOfMonth : _firstDayOfWeek;
+    final firstPageChanged = !isSameDay(getPageStart(widget.firstDay), getPageStart(oldWidget.firstDay));
+
     if (_focusedDay != widget.focusedDay ||
         widget.calendarFormat != oldWidget.calendarFormat ||
-        widget.startingDayOfWeek != oldWidget.startingDayOfWeek) {
-      final shouldAnimate = _focusedDay != widget.focusedDay;
+        widget.startingDayOfWeek != oldWidget.startingDayOfWeek ||
+        firstPageChanged) {
+      final shouldAnimate = _focusedDay != widget.focusedDay && !firstPageChanged;
 
       _focusedDay = widget.focusedDay;
       _updatePage(shouldAnimate: shouldAnimate);
@@ -162,7 +167,9 @@ class _TableCalendarBaseState extends State<TableCalendarBase> {
       _pageCallbackDisabled = true;
     }
 
-    if (shouldAnimate && widget.pageAnimationEnabled) {
+    if (!_pageController.hasClients) {
+      // Not laid out yet, build() jumps to the page after the first layout.
+    } else if (shouldAnimate && widget.pageAnimationEnabled) {
       if ((currentIndex - _previousIndex).abs() > 1) {
         final jumpIndex = currentIndex > _previousIndex ? currentIndex - 1 : currentIndex + 1;
 
@@ -176,6 +183,7 @@ class _TableCalendarBaseState extends State<TableCalendarBase> {
       );
     } else {
       _pageController.jumpToPage(currentIndex);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncReportedPage());
     }
 
     _previousIndex = currentIndex;
@@ -185,10 +193,29 @@ class _TableCalendarBaseState extends State<TableCalendarBase> {
     _pageCallbackDisabled = false;
   }
 
+  // PageView clamps the page it reports to the range from the last layout, so a jump made
+  // before the new range is laid out can leave it with a wrong last reported page.
+  void _syncReportedPage({bool shouldJump = false}) {
+    if (!_pageController.hasClients) {
+      return;
+    }
+
+    _pageCallbackDisabled = true;
+    if (shouldJump) {
+      _pageController.jumpToPage(_previousIndex);
+    }
+    _pageController.position.didUpdateScrollPositionBy(0);
+    _pageCallbackDisabled = false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (!_pageController.hasClients && _pageController.initialPage != _previousIndex) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _syncReportedPage(shouldJump: true));
+        }
+
         return SimpleGestureDetector(
           onVerticalSwipe: _canScrollVertically ? widget.onVerticalSwipe : null,
           swipeConfig: widget.simpleSwipeConfig,
